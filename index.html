@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Domača energija</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Postavitev: zgoraj ilustracija domačije čez vso širino (vreme + tokovi energije),
+   pod njo vrstica štirih odčitkov brez okvirjev, nato dva stolpca: neto meritev in avto.
+   Razdelki so ločeni s črtami, ne s karticami. */
+:root{
+  --bg:#eceee9; --panel:#ffffff; --ink:#1b2321; --muted:#5f6b67; --line:#c9cfc9;
+  --solar:#d99a00; --grid:#2b62c4; --car:#0c8f86; --good:#1c8a4b; --bad:#c63d2f;
+  --num:"Barlow Condensed","Arial Narrow",sans-serif;
+  --body:"Barlow","Segoe UI",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#121715; --panel:#1b2220; --ink:#e9eeeb; --muted:#98a5a0; --line:#2f3936;
+    --solar:#f2b705; --grid:#74a4f5; --car:#3cc4b8; --good:#52c583; --bad:#f07362;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#121715; --panel:#1b2220; --ink:#e9eeeb; --muted:#98a5a0; --line:#2f3936;
+  --solar:#f2b705; --grid:#74a4f5; --car:#3cc4b8; --good:#52c583; --bad:#f07362;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.45}
+.wrap{max-width:1080px;margin:0 auto;padding:18px 16px 44px}
+header{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;justify-content:space-between;border-bottom:3px solid var(--ink);padding-bottom:8px}
+h1{font-family:var(--num);font-size:34px;font-weight:700;margin:0;text-transform:uppercase;letter-spacing:.02em;line-height:1}
+.when{font-family:var(--num);font-size:18px;font-weight:500;color:var(--muted)}
+h2{font-family:var(--num);font-size:20px;font-weight:700;margin:0;text-transform:uppercase;letter-spacing:.04em;text-wrap:balance}
+.demo{display:flex;flex-wrap:wrap;gap:4px 18px;padding:8px 0;font-size:13px;color:var(--muted);align-items:baseline}
+.demo b{font-family:var(--num);font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink);border:1px dashed var(--muted);padding:0 6px}
+.opts{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}
+.opts button{font:inherit;font-size:13px;color:var(--muted);background:none;border:0;border-bottom:2px solid transparent;padding:2px 0;cursor:pointer}
+.opts button:hover{color:var(--ink)}
+.opts button[aria-pressed="true"]{color:var(--ink);font-weight:600;border-bottom-color:var(--ink)}
+button:focus-visible{outline:2px solid var(--grid);outline-offset:2px}
+
+.scene{position:relative;overflow:hidden;line-height:0;
+  --s1:#7fbdea;--s2:#d9edfa;--far:#9dbfa6;--near:#78a57f;--mead:#8fbf6d;--wall:#ecd36b;--roof:#a8462f;--win:#bcd7e6;--cloud:#ffffff;--tree:#4f8f4a}
+.scene[data-k="cloudy"]{--s1:#a3b1bd;--s2:#dbe2e6;--cloud:#f0f3f5;--far:#93ad9b;--near:#739a7a;--mead:#86b068}
+.scene[data-k="rain"],.scene[data-k="storm"]{--s1:#6c7985;--s2:#aab5bd;--cloud:#8a96a0;--far:#7f998a;--near:#668a6f;--mead:#7aa262}
+.scene[data-k="storm"]{--s1:#4d5964;--s2:#8e9aa3;--cloud:#6b7781}
+.scene[data-k="fog"]{--s1:#c3c9cc;--s2:#e4e7e7;--cloud:#eceeee;--far:#b9c4bd;--near:#a3b3a6;--mead:#a9bd9a}
+.scene[data-k="snow"]{--s1:#aeb9c2;--s2:#e5eaed;--cloud:#d3dade;--far:#dde4e8;--near:#eaeff1;--mead:#f6f8f9}
+.scene[data-n="1"]{--s1:#0b1730;--s2:#2b3f61;--far:#22364a;--near:#1a2c3c;--mead:#1c3526;--wall:#8f854e;--roof:#5a3229;--win:#ffd27a;--cloud:#465363}
+.scene[data-n="1"]:not([data-k="clear"]):not([data-k="partly"]){--s1:#141b26;--s2:#353f4c}
+.scene[data-n="1"][data-k="snow"]{--far:#7d8fa0;--near:#9fafbd;--mead:#b9c6d2}
+.scene[data-season="autumn"]{--tree:#c9812a}
+.scene svg{display:block;width:100%;height:auto}
+.scene canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.wx{position:absolute;left:12px;top:10px;line-height:1.2;font-family:var(--num);font-size:17px;font-weight:600;color:#fff;background:rgba(20,28,26,.62);padding:4px 10px}
+.wx small{font-weight:500;opacity:.8;font-size:13px;letter-spacing:.06em;text-transform:uppercase;margin-left:6px}
+.sv{transition:fill .8s, stop-color .8s, opacity .8s}
+.cloud{animation:drift 120s linear infinite;transition:opacity .8s}
+@keyframes drift{from{transform:translateX(-180px)}to{transform:translateX(1180px)}}
+.rays{transform-origin:800px 88px;animation:spin 60s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.fogb{animation:fog 26s ease-in-out infinite alternate}
+@keyframes fog{from{transform:translateX(-60px)}to{transform:translateX(60px)}}
+#bolt{opacity:0}
+.scene[data-k="storm"] #bolt{animation:bolt 7s linear infinite}
+@keyframes bolt{0%,91%,94%,100%{opacity:0}92%,93.4%{opacity:1}}
+.wire{fill:none;stroke:#4a5560;stroke-width:2.2}
+.flow{fill:none;stroke-width:6;stroke-linecap:round;stroke-dasharray:.1 13;animation:dash var(--dur,1.2s) linear infinite}
+.flow.rev{animation-direction:reverse}
+.flow.idle{opacity:0}
+@keyframes dash{to{stroke-dashoffset:-26.2}}
+#carglow{opacity:0}
+#carglow.on{animation:pulse 1.8s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.15}50%{opacity:.7}}
+.chip rect{fill:var(--panel);opacity:.94}
+.chip .c1{font-family:var(--num);font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;fill:var(--muted)}
+.chip .c2{font-family:var(--num);font-size:23px;font-weight:700;fill:var(--ink)}
+@media (prefers-reduced-motion: reduce){.cloud,.rays,.fogb,.flow,#carglow.on,.scene[data-k="storm"] #bolt{animation-play-state:paused}}
+
+.strip{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line)}
+.cell{padding:14px 16px 14px 0}
+.cell+.cell{border-left:1px solid var(--line);padding-left:16px}
+.k{font-family:var(--num);font-size:14px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);display:flex;align-items:center;gap:7px}
+.k i{width:10px;height:10px;background:var(--c);display:inline-block}
+.v{font-family:var(--num);font-size:46px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;margin-top:2px}
+.v small{font-size:20px;font-weight:500;color:var(--muted)}
+.s{font-size:13px;color:var(--muted);margin-top:2px}
+.two{display:grid;grid-template-columns:1.65fr 1fr;gap:36px;margin-top:26px;align-items:start}
+.sec{border-top:3px solid var(--ink);padding-top:10px}
+.bal{display:flex;flex-wrap:wrap;gap:6px 34px;align-items:flex-end;margin-top:12px}
+.lbl{font-size:13px;color:var(--muted)}
+.big{font-family:var(--num);font-size:56px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.mid{font-family:var(--num);font-size:30px;font-weight:500;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--muted)}
+.delta{font-family:var(--num);font-size:22px;font-weight:700;margin-top:8px}
+.delta.up{color:var(--good)} .delta.down{color:var(--bad)}
+.note{font-size:13px;color:var(--muted);margin:10px 0 0;max-width:65ch}
+.chart{margin-top:10px;overflow-x:auto}
+.chart svg{display:block;width:100%;min-width:480px;height:auto;font-family:var(--num)}
+.kv{display:grid;grid-template-columns:1fr auto;margin:10px 0 0;font-variant-numeric:tabular-nums}
+.kv dt,.kv dd{padding:6px 0;border-top:1px solid var(--line)}
+.kv dt{color:var(--muted)} .kv dd{margin:0;font-weight:600;text-align:right}
+table{width:100%;border-collapse:collapse;margin-top:18px;font-size:14px;font-variant-numeric:tabular-nums}
+th{font-family:var(--num);font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);text-align:left;font-weight:600;padding:0 0 5px;border-bottom:1px solid var(--ink)}
+td{border-bottom:1px solid var(--line);padding:6px 0}
+th:not(:first-child),td:not(:first-child){text-align:right}
+@media (max-width:760px){
+  .strip{grid-template-columns:repeat(2,1fr)}
+  .cell:nth-child(3){border-left:0;padding-left:0}
+  .cell:nth-child(n+3){border-top:1px solid var(--line)}
+  .two{grid-template-columns:1fr;gap:26px}
+  .v{font-size:38px}.big{font-size:44px}
+}
+@media (max-width:620px){.chip{display:none}}
+
+/* minimalistična tipografija */
+:root{--num:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;--body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif}
+header{border-bottom:1px solid var(--ink);padding-bottom:10px}
+h1{font-size:22px;font-weight:600;text-transform:none;letter-spacing:-.01em}
+.when{font-size:14px;font-weight:400}
+h2{font-size:15px;font-weight:600;text-transform:none;letter-spacing:0}
+.demo b{font-size:12px;font-weight:500;letter-spacing:0;text-transform:none}
+.k{font-size:13px;font-weight:500;text-transform:none;letter-spacing:0}
+.v{font-size:42px;font-weight:300;letter-spacing:-.03em}
+.v small{font-size:16px;font-weight:400;letter-spacing:0}
+.big{font-size:48px;font-weight:300;letter-spacing:-.03em}
+.mid{font-size:24px;font-weight:300}
+.delta{font-size:15px;font-weight:600}
+.sec{border-top:1px solid var(--ink)}
+th{font-size:12px;font-weight:500;text-transform:none;letter-spacing:0}
+.wx{font-size:14px;font-weight:500}.wx small{font-size:11px}
+.chip .c1{font-size:11px;font-weight:500;letter-spacing:.02em;text-transform:none}
+.chip .c2{font-size:19px;font-weight:600}
+#zap,#flash{opacity:0}
+@media (max-width:760px){.v{font-size:34px}.big{font-size:38px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Domača energija</h1>
+    <div class="when" id="when"></div>
+  </header>
+  <div class="demo">
+    <b>Demo podatki</b>
+    <div class="opts" id="o-en" role="group" aria-label="Demo energija">Energija:
+      <button type="button" id="e-sunny" data-sc="sunny">sončno</button>
+      <button type="button" id="e-charging" data-sc="charging">polnjenje s soncem</button>
+      <button type="button" id="e-evening" data-sc="evening">večer</button>
+      <button type="button" id="e-night" data-sc="night">nočno polnjenje</button>
+    </div>
+    <div class="opts" id="o-wx" role="group" aria-label="Demo vreme">Vreme:
+      <button type="button" id="w-clear" data-wx="clear">jasno</button>
+      <button type="button" id="w-partly" data-wx="partly">delno oblačno</button>
+      <button type="button" id="w-cloudy" data-wx="cloudy">oblačno</button>
+      <button type="button" id="w-rain" data-wx="rain">dež</button>
+      <button type="button" id="w-storm" data-wx="storm">nevihta</button>
+      <button type="button" id="w-fog" data-wx="fog">megla</button>
+      <button type="button" id="w-snow" data-wx="snow">sneg</button>
+      <button type="button" id="w-night" data-wx="night">jasna noč</button>
+    </div>
+  </div>
+  <div class="s" id="status" style="margin:-2px 0 8px"></div>
+
+  <section class="scene" id="scene" data-k="partly" aria-label="Tokovi energije in vreme">
+    <svg viewBox="0 0 1000 420" role="img" aria-labelledby="sd">
+      <desc id="sd">Hiša s sončno elektrarno med dolenjskimi griči, levo drog omrežja, desno avto na polnilnici. Pike kažejo, kam teče energija, nebo pa trenutno vreme.</desc>
+      <defs>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+          <stop class="sv" offset="0" style="stop-color:var(--s1)"/><stop class="sv" offset="1" style="stop-color:var(--s2)"/>
+        </linearGradient>
+        <g id="cl"><ellipse cx="0" cy="0" rx="50" ry="17"/><ellipse cx="-24" cy="-10" rx="25" ry="18"/><ellipse cx="12" cy="-17" rx="31" ry="25"/></g>
+        <filter id="blur" filterUnits="userSpaceOnUse" x="-300" y="120" width="1600" height="340"><feGaussianBlur stdDeviation="14"/></filter>
+      </defs>
+      <rect width="1000" height="420" fill="url(#sky)"/>
+      <g id="stars" class="sv" fill="#fff" opacity="0"></g>
+      <g id="sun" class="sv">
+        <circle cx="800" cy="88" r="46" fill="#fff6c8" opacity=".35"/>
+        <g class="rays" stroke="#f2b705" stroke-width="4" stroke-linecap="round"><path d="M800 38v-14M800 152v-14M850 88h14M736 88h14M835 53l10-10M755 133l10-10M835 123l10 10M755 43l10 10"/></g>
+        <circle cx="800" cy="88" r="30" fill="#f7c21c"/>
+      </g>
+      <path id="moon" class="sv" d="M812 60a30 30 0 1 0 16 46a24 24 0 0 1-16-46z" fill="#eef1f6" opacity="0"/>
+      <!-- griči s cerkvico -->
+      <path class="sv" d="M0 262Q120 200 250 236T480 216T740 242T1000 206V352H0Z" style="fill:var(--far)"/>
+      <g class="sv" style="fill:var(--near)"><rect x="868" y="207" width="18" height="15"/><path d="M866 207l11-9l11 9z"/><rect x="860" y="196" width="8" height="26"/><path d="M858 196l6-17l6 17z"/></g>
+      <path class="sv" d="M0 304Q180 252 330 292T640 282T1000 272V352H0Z" style="fill:var(--near)"/>
+      <!-- oblaki -->
+      <g id="clouds" style="fill:var(--cloud)">
+        <g class="cloud sv" style="animation-duration:150s;animation-delay:-20s"><use href="#cl" transform="translate(0 78) scale(1.5)"/></g>
+        <g class="cloud sv" style="animation-duration:110s;animation-delay:-70s"><use href="#cl" transform="translate(0 132) scale(1.1)"/></g>
+        <g class="cloud sv" style="animation-duration:170s;animation-delay:-115s"><use href="#cl" transform="translate(0 60) scale(1.9)"/></g>
+        <g class="cloud sv" style="animation-duration:130s;animation-delay:-98s"><use href="#cl" transform="translate(0 110) scale(1.6)"/></g>
+        <g class="cloud sv" style="animation-duration:140s;animation-delay:-48s"><use href="#cl" transform="translate(0 96) scale(2.1)"/></g>
+        <g class="cloud sv" style="animation-duration:125s;animation-delay:-8s"><use href="#cl" transform="translate(0 150) scale(1.3)"/></g>
+      </g>
+      <rect id="flash" width="1000" height="420" fill="#fff"/>
+      <g id="zap" fill="none" stroke-linejoin="round" stroke-linecap="round"><path id="zap1" stroke="#fff" stroke-width="9" opacity=".35"/><path id="zap2" stroke="#fffbe0" stroke-width="2.6"/></g>
+      <!-- travnik in dovoz -->
+      <rect class="sv" y="350" width="1000" height="70" style="fill:var(--mead)"/>
+      <!-- drog in žice -->
+      <path class="wire" d="M0 238Q78 250 136 216"/>
+      <rect x="146" y="204" width="7" height="146" fill="#6b4a33"/><rect x="131" y="212" width="37" height="5" fill="#6b4a33"/>
+      <rect x="134" y="206" width="4" height="7" fill="#d8dde0"/><rect x="161" y="206" width="4" height="7" fill="#d8dde0"/>
+      <!-- drevo -->
+      <rect x="221" y="304" width="8" height="46" fill="#6b4a33"/>
+      <g id="leaf" class="sv" style="fill:var(--tree)"><circle cx="225" cy="296" r="26"/><circle cx="206" cy="310" r="18"/><circle cx="244" cy="310" r="18"/></g>
+      <g id="bare" stroke="#6b4a33" stroke-width="3" stroke-linecap="round" fill="none" opacity="0"><path d="M225 306V274M225 296l-18-16M225 290l17-17M207 280l-6-10M242 273l8-8"/></g>
+      <!-- hiša -->
+      <defs>
+        <pattern id="gab" width="14" height="12" patternUnits="userSpaceOnUse"><rect width="14" height="12" fill="#8d8a84"/><ellipse cx="4" cy="3.5" rx="3.6" ry="2.8" fill="#b9b5ad"/><ellipse cx="11" cy="4" rx="2.8" ry="3" fill="#a39f97"/><ellipse cx="7.5" cy="9" rx="4" ry="2.5" fill="#c6c2ba"/><ellipse cx="1" cy="9.5" rx="2" ry="2" fill="#aaa69e"/></pattern>
+        <pattern id="bl" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#b3b9be"/><rect width="4" height="1.2" fill="#8d949a"/></pattern>
+      </defs>
+      <rect x="560" y="152" width="15" height="30" fill="#a8523a"/><rect x="557" y="148" width="21" height="5" fill="#77797b"/>
+      <path class="sv" d="M425 180H628L648 262H488Z" style="fill:var(--roof)"/>
+      <path d="M440 200H633M456 220H638M471 240H643" stroke="#000" opacity=".13" stroke-width="1.5"/>
+      <rect class="sv" x="372" y="262" width="268" height="88" style="fill:var(--wall)"/>
+      <rect x="372" y="342" width="268" height="8" fill="#b9b3a2"/>
+      <path class="sv" d="M372 263L425 186L478 263Z" style="fill:var(--wall)"/>
+      <path class="sv" d="M556 263L598 212L640 263Z" style="fill:var(--wall)"/>
+      <rect x="452" y="186" width="132" height="20" fill="#1d3557"/><rect x="492" y="210" width="44" height="44" fill="#1d3557"/>
+      <path d="M474 186v20M496 186v20M518 186v20M540 186v20M562 186v20M514 210v44M492 232h44" stroke="#5f86b8" stroke-width="1.3"/>
+      <path class="sv" d="M362 267L425 180L491 267" fill="none" style="stroke:var(--roof)" stroke-width="10"/>
+      <path class="sv" d="M546 265L598 202L650 265" fill="none" style="stroke:var(--roof)" stroke-width="9"/>
+      <path id="snowcap" class="sv" opacity="0" d="M364 258L425 174H628M549 255L598 196L647 255" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <g stroke="#f6f4ee" stroke-width="2">
+        <rect class="sv" x="407" y="226" width="14" height="28" style="fill:var(--win)"/><rect class="sv" x="430" y="226" width="14" height="28" style="fill:var(--win)"/>
+        <rect x="386" y="292" width="18" height="34" fill="url(#bl)"/><rect x="414" y="292" width="13" height="34" fill="url(#bl)"/>
+        <rect class="sv" x="446" y="286" width="20" height="56" style="fill:var(--win)"/>
+        <rect x="566" y="292" width="16" height="36" fill="url(#bl)"/><rect x="590" y="292" width="16" height="36" fill="url(#bl)"/><rect x="614" y="292" width="16" height="36" fill="url(#bl)"/>
+        <rect x="589" y="228" width="18" height="40" fill="url(#bl)"/>
+      </g>
+      <path d="M490 266V350" stroke="#4a3a33" stroke-width="3"/>
+      <rect x="548" y="270" width="100" height="7" fill="#7a4a35"/>
+      <path d="M550 270V249H646V270M562 249v21M574 249v21M586 249v21M598 249v21M610 249v21M622 249v21M634 249v21" stroke="#8f969c" stroke-width="1.5" fill="none"/>
+      <circle cx="556" cy="247" r="5" fill="#7a4fa0"/><circle cx="564" cy="249" r="5" fill="#f4f2f7"/><circle cx="572" cy="247" r="5" fill="#8a5cb0"/><circle cx="580" cy="249" r="5" fill="#7a4fa0"/><circle cx="588" cy="247" r="5" fill="#f4f2f7"/><circle cx="596" cy="249" r="5" fill="#8a5cb0"/><circle cx="604" cy="247" r="5" fill="#7a4fa0"/><circle cx="612" cy="249" r="5" fill="#f4f2f7"/><circle cx="620" cy="247" r="5" fill="#8a5cb0"/><circle cx="628" cy="249" r="5" fill="#7a4fa0"/><circle cx="636" cy="247" r="5" fill="#f4f2f7"/><circle cx="644" cy="249" r="5" fill="#8a5cb0"/>
+      <rect x="508" y="296" width="14" height="20" fill="#d9dde0" stroke="#8a9094"/>
+      <rect x="262" y="318" width="110" height="32" fill="url(#gab)" stroke="#6f6c66"/>
+      <!-- polnilnica -->
+      <rect x="660" y="322" width="5" height="28" fill="#555c61"/><rect x="655" y="300" width="15" height="24" rx="2" fill="#20272b"/><circle cx="662.5" cy="309" r="2.6" fill="#3cc4b8"/>
+      <!-- avto -->
+      <rect x="652" y="350" width="290" height="9" fill="#8b9094"/>
+      <g transform="translate(14 0)">
+        <ellipse cx="790" cy="351" rx="106" ry="5" fill="#000" opacity=".18"/>
+        <path id="carglow" d="M690 338q-2-15 9-22l12-5C736 286 796 280 832 301Q866 306 883 317q7 6 6 15v6H690z" fill="none" stroke="#3cc4b8" stroke-width="9" stroke-linejoin="round"/>
+        <path d="M690 338q-2-15 9-22l12-5C736 286 796 280 832 301Q866 306 883 317q7 6 6 15v6H690z" fill="#f7f8f9" stroke="#39424a" stroke-width="1.6" stroke-linejoin="round"/>
+        <path d="M722 309C742 292 792 287 827 303Q780 309 722 309z" fill="#1f2a33"/>
+        <path d="M776 291l3 18" stroke="#f7f8f9" stroke-width="3"/>
+        <path d="M750 316h9M800 316h9" stroke="#b8bfc4" stroke-width="1.6" stroke-linecap="round"/>
+        <path d="M704 328H880" stroke="#dfe3e6" stroke-width="1.5"/>
+        <path d="M698 338H884" stroke="#2b3338" stroke-width="4"/>
+        <path d="M866 312q10 2 15 7" stroke="#cfe6f5" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+        <path d="M694 317q4-3 12-4" stroke="#d6332a" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+        <g fill="#20272b"><circle cx="730" cy="336" r="15"/><circle cx="852" cy="336" r="15"/></g>
+        <g fill="#c9cfd3"><circle cx="730" cy="336" r="9"/><circle cx="852" cy="336" r="9"/></g>
+        <g fill="#20272b"><circle cx="730" cy="336" r="2.5"/><circle cx="852" cy="336" r="2.5"/></g>
+      </g>
+      <!-- tokovi -->
+      <path class="wire" d="M150 216Q265 262 374 258"/>
+      <path class="wire" d="M515 255V296"/>
+      <path class="wire" d="M670 314Q688 354 709 320"/>
+      <path id="f-grid" class="flow" d="M150 216Q265 262 374 258" stroke="#2b62c4"/>
+      <path id="f-pv" class="flow" d="M515 255V296" stroke="#f2b705"/>
+      <path id="f-car" class="flow" d="M670 314Q688 354 709 320" stroke="#3cc4b8"/>
+      <!-- megla -->
+      <g id="fog" class="sv" opacity="0">
+        <rect width="1000" height="420" fill="#dfe3e3" opacity=".42"/>
+        <g fill="#f3f5f5" filter="url(#blur)"><rect class="fogb" x="-80" y="205" width="700" height="46" rx="23" opacity=".85"/><rect class="fogb" x="380" y="268" width="760" height="54" rx="27" opacity=".8" style="animation-duration:34s"/><rect class="fogb" x="-120" y="326" width="820" height="50" rx="25" opacity=".85" style="animation-duration:41s"/></g>
+      </g>
+      <!-- oznake -->
+      <g class="chip"><rect x="650" y="170" width="122" height="50"/><text class="c1" x="660" y="188">Sonce</text><text class="c2" id="l-pv" x="660" y="212"></text></g>
+      <g class="chip"><rect x="80" y="362" width="140" height="50"/><text class="c1" id="l-gridk" x="90" y="380"></text><text class="c2" id="l-grid" x="90" y="404"></text></g>
+      <g class="chip"><rect x="440" y="362" width="122" height="50"/><text class="c1" x="450" y="380">Hiša</text><text class="c2" id="l-house" x="450" y="404"></text></g>
+      <g class="chip"><rect x="736" y="362" width="150" height="50"/><text class="c1" id="l-cark" x="746" y="380"></text><text class="c2" id="l-car" x="746" y="404"></text></g>
+    </svg>
+    <canvas id="fx" aria-hidden="true"></canvas>
+    <div class="wx" id="wx"></div>
+  </section>
+
+  <section class="strip" aria-label="Trenutni odčitki">
+    <div class="cell" style="--c:var(--solar)"><div class="k"><i></i>Proizvodnja</div><div class="v"><span id="t-pv"></span> <small>kW</small></div><div class="s" id="t-pvs"></div></div>
+    <div class="cell" style="--c:var(--muted)"><div class="k"><i></i>Poraba hiše</div><div class="v"><span id="t-house"></span> <small>kW</small></div><div class="s" id="t-houses"></div></div>
+    <div class="cell" id="cell-grid" style="--c:var(--grid)"><div class="k"><i></i><span id="t-gridk"></span></div><div class="v"><span id="t-grid"></span> <small>kW</small></div><div class="s" id="t-grids"></div></div>
+    <div class="cell" style="--c:var(--car)"><div class="k"><i></i>Polnjenje avta</div><div class="v"><span id="t-car"></span> <small>kW</small></div><div class="s" id="t-cars"></div></div>
+  </section>
+
+  <div class="two">
+    <section class="sec">
+      <h2>Neto meritev: letos proti lani</h2>
+      <div class="bal">
+        <div><div class="lbl" id="b-lbl-now"></div><div class="big" id="b-now"></div></div>
+        <div><div class="lbl" id="b-lbl-prev"></div><div class="mid" id="b-prev"></div></div>
+      </div>
+      <div class="delta" id="b-delta"></div>
+      <div class="chart"><svg id="chart" viewBox="0 0 640 270" role="img" aria-label="Kumulativno stanje po dnevih, letos in lani"></svg></div>
+      <p class="note">Stanje je oddana energija minus prevzeta, sešteto od 1. januarja. Nad ničlo pomeni višek.</p>
+    </section>
+    <section class="sec">
+      <h2>Avto ta mesec</h2>
+      <div class="big" style="margin-top:12px"><span id="c-eff"></span> <small style="font-size:20px;font-weight:500;color:var(--muted)">kWh / 100 km</small></div>
+      <dl class="kv">
+        <dt>Napolnjeno doma</dt><dd id="c-kwh"></dd>
+        <dt>Prevoženo</dt><dd id="c-km"></dd>
+        <dt>Delež sonca</dt><dd id="c-solar"></dd>
+      </dl>
+      <table>
+        <thead><tr><th>Polnjenje</th><th>kWh</th><th>Sonce</th></tr></thead>
+        <tbody id="c-rows"></tbody>
+      </table>
+      <p class="note">Merjeno na polnilnici, zato vključuje izgube pri polnjenju.</p>
+    </section>
+  </div>
+</div>
+
+<script>
+// ---- Demo podatki. V pravi različici jih nadomesti lokalni Python program.
+const SCENARIOS = {
+  sunny:    {pv:6.8, house:0.9, car:0,   carState:'Priključen, čaka'},
+  charging: {pv:6.8, house:0.9, car:4.2, carState:'Polni se s presežkom sonca'},
+  evening:  {pv:0.3, house:2.4, car:0,   carState:'Ni priključen'},
+  night:    {pv:0,   house:0.6, car:7.2, carState:'Polni se iz omrežja'}
+};
+const WX_DEMO = {
+  clear:{kind:'clear',night:false,temp:14}, partly:{kind:'partly',night:false,temp:11},
+  cloudy:{kind:'cloudy',night:false,temp:8}, rain:{kind:'rain',night:false,temp:7},
+  storm:{kind:'storm',night:false,temp:16}, fog:{kind:'fog',night:false,temp:3},
+  snow:{kind:'snow',night:false,temp:-2}, night:{kind:'clear',night:true,temp:1}
+};
+const WX_NAME={clear:'jasno',partly:'delno oblačno',cloudy:'oblačno',rain:'dež',storm:'nevihta',fog:'megla',snow:'sneg'};
+const PLACE={name:'Ivančna Gorica',lat:45.938,lon:14.804};
+let today = {pv:31.4, house:14.8, exported:17.9, imported:6.2};
+let car = {kwh:212, km:1180, solarShare:0.61, sessions:[
+  {d:'10. nov.', kwh:18.4, solar:0.22},{d:'8. nov.', kwh:31.0, solar:0.74},
+  {d:'5. nov.', kwh:12.7, solar:0.58},{d:'2. nov.', kwh:24.9, solar:0.81}]};
+
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function yearSeries(seed, days, boost){
+  const r=rng(seed), out=[]; let cum=0;
+  for(let d=1; d<=days; d++){
+    const prod=(4+52*Math.pow(Math.max(0,Math.sin(Math.PI*(d-15)/335)),1.6))*(0.55+0.9*r())*boost;
+    const cons=20+13*Math.cos(2*Math.PI*(d-15)/365)+(r()<0.35?9:0);
+    cum+=prod-cons; out.push(cum);
+  }
+  return out;
+}
+const now=new Date(), Y=now.getFullYear();
+const doy=Math.max(1,Math.floor((now-new Date(Y,0,1))/864e5)+1);
+let years={cur:yearSeries(Y,doy,1.05), prev:yearSeries(Y-1,365,1)};
+
+const $=id=>document.getElementById(id);
+const f1=n=>n.toLocaleString('sl-SI',{minimumFractionDigits:1,maximumFractionDigits:1});
+const f0=n=>Math.round(n).toLocaleString('sl-SI');
+const fk=v=>v==null?'\u2013':f1(v);
+const signed=n=>(Math.round(n)>0?'+':Math.round(n)<0?'−':'')+f0(Math.abs(n));
+
+// ---- Energija
+function setFlow(id, kw, reverse){
+  const el=$(id);
+  el.classList.toggle('idle', kw<0.05);
+  el.classList.toggle('rev', !!reverse);
+  el.style.setProperty('--dur', Math.max(0.45, 2.2-kw*0.22)+'s');
+}
+function renderLive(s, key){
+  const grid=s.house+s.car-s.pv;            // + prevzem, - oddaja
+  const exporting=grid<-0.05, importing=grid>0.05, g=Math.abs(grid);
+  setFlow('f-pv', s.pv, false); setFlow('f-car', s.car, false); setFlow('f-grid', g, exporting);
+  $('f-grid').setAttribute('stroke', exporting?'#35b36a':'#4f8df0');
+  $('carglow').classList.toggle('on', s.car>0.05);
+  const gridWord=exporting?'Oddaja v omrežje':importing?'Prevzem iz omrežja':'Omrežje miruje';
+  $('l-pv').textContent=f1(s.pv)+' kW';
+  $('l-house').textContent=f1(s.house)+' kW';
+  $('l-grid').textContent=f1(g)+' kW';
+  $('l-gridk').textContent=exporting?'Oddaja':importing?'Prevzem':'Omrežje';
+  $('l-car').textContent=f1(s.car)+' kW';
+  $('l-cark').textContent=s.car>0.05?'Avto se polni':'Avto';
+  $('t-pv').textContent=f1(s.pv);       $('t-pvs').textContent=fk(today.pv)+' kWh danes';
+  $('t-house').textContent=f1(s.house); $('t-houses').textContent=fk(today.house)+' kWh danes';
+  $('t-grid').textContent=f1(g);        $('t-gridk').textContent=gridWord;
+  $('cell-grid').style.setProperty('--c', exporting?'var(--good)':'var(--grid)');
+  $('t-grids').textContent='danes '+fk(today.exported)+' oddano, '+fk(today.imported)+' prevzeto';
+  $('t-car').textContent=f1(s.car);     $('t-cars').textContent=s.carState;
+  document.querySelectorAll('#o-en button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.sc===key));
+}
+
+// ---- Vreme
+const scene=$('scene'), fx=$('fx'), ctx=fx.getContext('2d');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let parts=[], fxKind=null, raf=0;
+(function stars(){const r=rng(7);let s='';for(let i=0;i<46;i++)s+=`<circle cx="${(r()*1000).toFixed(0)}" cy="${(r()*190).toFixed(0)}" r="${(0.7+r()*1.3).toFixed(1)}" opacity="${(0.5+r()*0.5).toFixed(2)}"/>`;$('stars').innerHTML=s})();
+function sizeFx(){const b=scene.getBoundingClientRect(),d=window.devicePixelRatio||1;fx.width=b.width*d;fx.height=b.height*d;ctx.setTransform(d,0,0,d,0,0);return b}
+function startFx(kind){
+  cancelAnimationFrame(raf); fxKind=kind;
+  const b=sizeFx(); ctx.clearRect(0,0,b.width,b.height);
+  if(!kind) return;
+  const r=Math.random, n=Math.round((kind==='snow'?0.14:kind==='storm'?0.3:0.2)*b.width);
+  parts=Array.from({length:n},()=>({x:r()*b.width,y:r()*b.height,v:kind==='snow'?18+r()*30:380+r()*260,z:kind==='snow'?1.2+r()*2.4:9+r()*10,p:r()*6.3}));
+  let last=performance.now();
+  (function tick(t){
+    const dt=Math.min(0.05,(t-last)/1000); last=t;
+    const w=fx.clientWidth,h=fx.clientHeight; ctx.clearRect(0,0,w,h);
+    if(fxKind==='snow'){
+      ctx.fillStyle='rgba(255,255,255,.92)';
+      for(const p of parts){p.y+=p.v*dt;p.p+=dt;p.x+=Math.sin(p.p)*12*dt;if(p.y>h){p.y=-4;p.x=Math.random()*w}ctx.beginPath();ctx.arc(p.x,p.y,p.z,0,6.3);ctx.fill()}
+    }else{
+      ctx.strokeStyle='rgba(235,243,250,.6)';ctx.lineWidth=1.3;ctx.beginPath();
+      for(const p of parts){p.y+=p.v*dt;p.x-=p.v*0.18*dt;if(p.y>h){p.y=-20;p.x=Math.random()*(w+60)}ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-p.z*0.18,p.y+p.z)}
+      ctx.stroke();
+    }
+    if(!reduced) raf=requestAnimationFrame(tick);
+  })(last);
+}
+let stormT=0;
+function strike(){
+  const end=215+Math.random()*90; let x=110+Math.random()*780, y=58, d='M'+x.toFixed(0)+' '+y;
+  while(y<end){
+    y+=16+Math.random()*22; x+=(Math.random()-.5)*48; d+='L'+x.toFixed(0)+' '+y.toFixed(0);
+    if(Math.random()<.28) d+='l'+((Math.random()-.5)*70).toFixed(0)+' '+(18+Math.random()*26).toFixed(0)+'M'+x.toFixed(0)+' '+y.toFixed(0);
+  }
+  $('zap1').setAttribute('d',d); $('zap2').setAttribute('d',d);
+  const on=(z,f)=>{$('zap').style.opacity=z;$('flash').style.opacity=f};
+  on(1,.45); setTimeout(()=>on(0,0),90); setTimeout(()=>on(1,.25),170); setTimeout(()=>on(0,0),290);
+  stormT=setTimeout(strike, 1800+Math.random()*5200);
+}
+function renderWeather(w, live){
+  clearTimeout(stormT); $('zap').style.opacity=0; $('flash').style.opacity=0;
+  if(w.kind==='storm' && !reduced) stormT=setTimeout(strike, 700);
+  scene.dataset.k=w.kind; scene.dataset.n=w.night?'1':'0';
+  const m=now.getMonth(), winter=(m===11||m<=1);
+  scene.dataset.season=(m===9||m===10)?'autumn':'';
+  const snowy=w.kind==='snow';
+  $('leaf').style.opacity=(winter||snowy)?0:1; $('bare').style.opacity=(winter||snowy)?1:0;
+  const open=w.kind==='clear'||w.kind==='partly';
+  $('sun').style.opacity=(!w.night&&open)?1:0;
+  $('moon').style.opacity=(w.night&&open)?1:0;
+  $('stars').style.opacity=(w.night&&open)?1:0;
+  const nClouds={clear:0,partly:2,cloudy:5,rain:6,storm:6,fog:3,snow:6}[w.kind];
+  document.querySelectorAll('.cloud').forEach((c,i)=>c.style.opacity=i<nClouds?(w.kind==='partly'?0.95:0.9):0);
+  $('fog').style.opacity=w.kind==='fog'?1:0;
+  $('snowcap').style.opacity=snowy?1:0;
+  startFx(w.kind==='rain'||w.kind==='storm'?w.kind:snowy?'snow':null);
+  $('wx').innerHTML=PLACE.name+' · '+f0(w.temp)+' °C · '+WX_NAME[w.kind]+(w.night?', noč':'')+'<small>'+(live?'v živo':'demo')+'</small>';
+}
+function pickDemoWx(key){
+  renderWeather(WX_DEMO[key], false);
+  document.querySelectorAll('#o-wx button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.wx===key));
+}
+// Pravo vreme (Open-Meteo, brez ključa). Deluje, ko stran teče na tvojem računalniku; v tem predogledu je omrežje zaprto.
+function kindFromCode(c){
+  if(c===0) return 'clear'; if(c<=2) return 'partly'; if(c===3) return 'cloudy';
+  if(c===45||c===48) return 'fog'; if(c>=95) return 'storm';
+  if((c>=71&&c<=77)||c===85||c===86) return 'snow'; return 'rain';
+}
+async function liveWeather(){
+  try{
+    const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${PLACE.lat}&longitude=${PLACE.lon}&current=temperature_2m,weather_code,is_day&timezone=Europe%2FLjubljana`);
+    if(!r.ok) return; const c=(await r.json()).current;
+    renderWeather({kind:kindFromCode(c.weather_code), night:c.is_day===0, temp:c.temperature_2m}, true);
+    document.querySelectorAll('#o-wx button').forEach(b=>b.setAttribute('aria-pressed','false'));
+  }catch(e){}
+}
+
+// ---- Neto meritev
+function renderBalance(asOf){
+  const doy=years.cur.length, cur=years.cur[doy-1], prev=years.prev[Math.min(doy,years.prev.length)-1], delta=cur-prev;
+  $('b-lbl-now').textContent=Y+(asOf?' do '+asOf:' do danes');
+  $('b-lbl-prev').textContent=(Y-1)+' na isti dan';
+  $('b-now').textContent=signed(cur)+' kWh';
+  $('b-prev').textContent=signed(prev)+' kWh';
+  const p=$('b-delta');
+  p.className='delta '+(delta>=0?'up':'down');
+  p.textContent=(delta>=0?'▲ ':'▼ ')+f0(Math.abs(delta))+' kWh '+(delta>=0?'pred lanskim letom':'za lanskim letom');
+  const W=640,H=270,L=52,R=50,T=30,B=28, all=years.cur.concat(years.prev,[0]);
+  let lo=Math.min(...all), hi=Math.max(...all);
+  const step=[250,500,1000,2000,5000].find(s=>(hi-lo)/s<=6)||5000;
+  lo=Math.floor(lo/step)*step; hi=Math.ceil(hi/step)*step;
+  const x=d=>L+(d-1)/364*(W-L-R), y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+  const path=a=>a.map((v,i)=>(i?'L':'M')+x(i+1).toFixed(1)+' '+y(v).toFixed(1)).join('');
+  let s='';
+  for(let v=lo; v<=hi; v+=step){
+    s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="${v===0?'var(--ink)':'var(--line)'}" stroke-width="1"/>`;
+    s+=`<text x="${L-8}" y="${y(v)+4}" text-anchor="end" font-size="13" fill="var(--muted)">${signed(v)}</text>`;
+  }
+  const ms=[0,31,59,90,120,151,181,212,243,273,304,334];
+  'JFMAMJJASOND'.split('').forEach((m,i)=>{s+=`<text x="${x(ms[i]+15)}" y="${H-8}" text-anchor="middle" font-size="13" fill="var(--muted)">${m}</text>`});
+  s+=`<text x="${L-8}" y="${T-16}" text-anchor="end" font-size="12" fill="var(--muted)">kWh</text>`;
+  s+=`<path d="${path(years.prev)}" fill="none" stroke="var(--muted)" stroke-width="1.6"/>`;
+  s+=`<path d="${path(years.cur)}" fill="none" stroke="var(--solar)" stroke-width="3" stroke-linejoin="round"/>`;
+  const ex=x(doy), ey=y(cur), py=y(years.prev[years.prev.length-1]), late=doy>300;
+  s+=`<circle cx="${ex}" cy="${ey}" r="5" fill="var(--solar)" stroke="var(--bg)" stroke-width="2"/>`;
+  s+=`<text x="${late?ex-10:ex+10}" y="${ey-10}" text-anchor="${late?'end':'start'}" font-size="15" font-weight="700" fill="var(--solar)">${Y}</text>`;
+  s+=`<text x="${W-R+6}" y="${py+5}" font-size="15" font-weight="600" fill="var(--muted)">${Y-1}</text>`;
+  $('chart').innerHTML=s;
+}
+function renderCar(){
+  const fd=d=>/^\d{4}-/.test(d)?new Date(d+'T12:00').toLocaleDateString('sl-SI',{day:'numeric',month:'short'}):d;
+  $('c-eff').textContent=car.km?f1(car.kwh/car.km*100):'\u2013';
+  $('c-kwh').textContent=f0(car.kwh)+' kWh';
+  $('c-km').textContent=car.km?f0(car.km)+' km':'ni podatka';
+  $('c-solar').textContent=car.solarShare==null?'\u2013':Math.round(car.solarShare*100)+' %';
+  $('c-rows').innerHTML=car.sessions.map(r=>`<tr><td>${fd(r.d)}</td><td>${f1(r.kwh)}</td><td>${Math.round(r.solar*100)} %</td></tr>`).join('');
+}
+
+// ---- Pravi podatki iz lokalnega programa (server.py). V predogledu brez programa ostane demo.
+function applyData(d){
+  const demo=[];
+  if(d.live){ today=d.today||{}; $('o-en').style.display='none'; renderLive(d.live); } else demo.push('trenutni tokovi');
+  if(d.balance && d.balance.cur.length && d.balance.prev.length){
+    years=d.balance;
+    renderBalance(new Date(d.balance.asOf+'T12:00').toLocaleDateString('sl-SI',{day:'numeric',month:'short'}));
+  } else demo.push('neto meritev');
+  if(d.car){ car=d.car; renderCar(); } else demo.push('avto');
+  document.querySelector('.demo b').style.display=demo.length?'':'none';
+  const errs=Object.entries(d.errors||{}).map(([k,v])=>k+': '+v).join(' \u00b7 ');
+  $('status').textContent=(demo.length?'Demo: '+demo.join(', ')+'. ':'Vsi podatki so pravi. ')+errs;
+}
+async function poll(){
+  try{ const r=await fetch('/api/stanje',{cache:'no-store'}); if(r.ok) applyData(await r.json()); }catch(e){}
+}
+
+$('when').textContent=now.toLocaleDateString('sl-SI',{weekday:'long',day:'numeric',month:'long'})+' · '+now.toLocaleTimeString('sl-SI',{hour:'2-digit',minute:'2-digit'});
+document.querySelectorAll('#o-en button').forEach(b=>b.addEventListener('click',()=>renderLive(SCENARIOS[b.dataset.sc], b.dataset.sc)));
+document.querySelectorAll('#o-wx button').forEach(b=>b.addEventListener('click',()=>pickDemoWx(b.dataset.wx)));
+addEventListener('resize',()=>startFx(fxKind));
+renderLive(SCENARIOS.charging,'charging'); pickDemoWx('partly'); renderBalance(); renderCar(); liveWeather(); poll();
+setInterval(poll,10000); setInterval(liveWeather,900000);
+</script>
+</body>
+</html>
