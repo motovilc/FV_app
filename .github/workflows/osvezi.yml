@@ -1,0 +1,57 @@
+name: Osveži podatke
+
+on:
+  schedule:
+    - cron: "17 6,10,14,18 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  osvezi:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Razpakiraj paket.zip
+        run: unzip -o paket.zip
+      - run: pip install cryptography
+      - name: Predpomnilnik
+        uses: actions/cache@v4
+        with:
+          path: cache.json
+          key: cache-${{ github.run_id }}
+          restore-keys: cache-
+      - name: Preberi podatke in jih šifriraj
+        env:
+          MOJELEKTRO_ZETON: ${{ secrets.MOJELEKTRO_ZETON }}
+          MOJELEKTRO_MERILNO_MESTO: ${{ secrets.MOJELEKTRO_MERILNO_MESTO }}
+          MYENERGI_HUB_SERIJSKA: ${{ secrets.MYENERGI_HUB_SERIJSKA }}
+          MYENERGI_API_KLJUC: ${{ secrets.MYENERGI_API_KLJUC }}
+          TESMETRIX_ZETON: ${{ secrets.TESMETRIX_ZETON }}
+          TESMETRIX_GLAVA: ${{ secrets.TESMETRIX_GLAVA }}
+          KM_TA_MESEC: ${{ secrets.KM_TA_MESEC }}
+          DATA_GESLO: ${{ secrets.DATA_GESLO }}
+        run: python server.py --enkrat site
+      - name: Sestavi stran
+        run: cp index.html manifest.webmanifest sw.js icon-192.png icon-512.png apple-touch-icon.png site/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
