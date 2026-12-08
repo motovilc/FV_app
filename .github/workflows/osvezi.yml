@@ -1,8 +1,9 @@
 name: Osveži podatke
 
 on:
-  schedule:
-    - cron: "17 6,10,14,18 * * *"
+  schedule:   # vsak dan ob 5:00 po slovenskem času (dva urnika zaradi poletnega časa, spodnji preizkus izbere pravega)
+    - cron: "7 3 * * *"
+    - cron: "7 4 * * *"
   workflow_dispatch:
   push:
     branches: [main]
@@ -17,7 +18,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  cas:
+    runs-on: ubuntu-latest
+    outputs:
+      zagon: ${{ steps.p.outputs.zagon }}
+    steps:
+      - id: p
+        run: |
+          H=$(TZ=Europe/Ljubljana date +%H)
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$H" != "05" ]; then echo "zagon=ne" >> "$GITHUB_OUTPUT"; else echo "zagon=da" >> "$GITHUB_OUTPUT"; fi
   osvezi:
+    needs: cas
+    if: needs.cas.outputs.zagon == 'da'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
