@@ -25,8 +25,11 @@ jobs:
     steps:
       - id: p
         run: |
-          H=$(TZ=Europe/Ljubljana date +%H)
-          if [ "${{ github.event_name }}" = "schedule" ] && [ "$H" != "05" ]; then echo "zagon=ne" >> "$GITHUB_OUTPUT"; else echo "zagon=da" >> "$GITHUB_OUTPUT"; fi
+          # GitHub lahko zagon zamakne tudi za več kot eno uro, zato odloča urnik, ki ga je sprožil, in ne trenutna ura
+          Z=$(TZ=Europe/Ljubljana date +%z)
+          if [ "${{ github.event.schedule }}" = "7 3 * * *" ] && [ "$Z" = "+0100" ]; then echo "zagon=ne" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.schedule }}" = "7 4 * * *" ] && [ "$Z" = "+0200" ]; then echo "zagon=ne" >> "$GITHUB_OUTPUT"
+          else echo "zagon=da" >> "$GITHUB_OUTPUT"; fi
   osvezi:
     needs: cas
     if: needs.cas.outputs.zagon == 'da'
@@ -56,7 +59,6 @@ jobs:
           MYENERGI_API_KLJUC: ${{ secrets.MYENERGI_API_KLJUC }}
           TESMETRIX_ZETON: ${{ secrets.TESMETRIX_ZETON }}
           TESMETRIX_GLAVA: ${{ secrets.TESMETRIX_GLAVA }}
-          KM_TA_MESEC: ${{ secrets.KM_TA_MESEC }}
           DATA_GESLO: ${{ secrets.DATA_GESLO }}
         run: python server.py --enkrat site
       - name: Sestavi stran
